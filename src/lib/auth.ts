@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import { SessionRequiredError } from "./errors";
 import { clearFailedLoginAttempts, getClientKey, isLoginBlocked, registerFailedLoginAttempt } from "./loginThrottle";
+import { autheliaProvider, isAllowedSsoProfile, isSsoMode, parseAllowedUsers, SSO_PROVIDER_ID } from "./sso";
 
 export async function verifyCredentials(email: string, password: string) {
   try {
@@ -21,7 +22,10 @@ export async function verifyCredentials(email: string, password: string) {
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
-  providers: [
+  // AUTH_MODE=sso : seul le SSO Authelia (OIDC) est proposé, le formulaire mot de passe disparaît.
+  providers: isSsoMode()
+    ? [autheliaProvider()]
+    : [
     CredentialsProvider({
       name: "Identifiants",
       credentials: {
@@ -45,6 +49,14 @@ export const authOptions: NextAuthOptions = {
       },
     }),
   ],
+  callbacks: {
+    signIn({ account, profile }) {
+      if (account?.provider === SSO_PROVIDER_ID) {
+        return isAllowedSsoProfile(profile as Parameters<typeof isAllowedSsoProfile>[0], parseAllowedUsers(process.env.SSO_ALLOWED_USERS));
+      }
+      return true;
+    },
+  },
 };
 
 // Mutating Server Actions are public RPC endpoints: the middleware matcher
