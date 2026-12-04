@@ -14,6 +14,7 @@ import {
 import { jourDe, versDate, versJour } from "@/domain/dates";
 import { changerStatut, type Motif, type Statut } from "@/domain/statuts";
 import { RegleMetierError } from "@/lib/errors";
+import { supprimerChemin } from "@/server/uploads";
 
 const rafraichir = () => revalidatePath("/", "layout");
 
@@ -86,6 +87,7 @@ export async function supprimerCandidature(id: string): Promise<ActionResult<nul
   return runAction(async () => {
     await requireSession();
     await prisma.application.delete({ where: { id } });
+    await supprimerChemin(id);
     rafraichir();
     return null;
   });
