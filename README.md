@@ -1,15 +1,32 @@
 # Suivi candidatures
 
-Application personnelle de suivi de candidatures (Next.js + Prisma +
-MariaDB + Docker Compose + NextAuth), destinée dans un premier temps à un
-usage local, avec un déploiement futur sur un VPS personnel sous
-`emploi.rivierenathan.fr`.
+Application personnelle de suivi de candidatures : Next.js, Prisma,
+MariaDB, NextAuth et Tailwind CSS, le tout sous Docker Compose.
+
+## Ce qu'elle fait
+
+- **Liste + volet** : les candidatures à gauche, la fiche à droite. Sur un
+  écran étroit, l'une ou l'autre.
+- **Ajout rapide** (bouton « Ajouter » ou touche `N`) : on colle le lien et
+  le texte de l'offre, qui reste consultable si le lien disparaît.
+- **Enregistrement automatique** des champs de la fiche.
+- **Suivi** par candidature : relances, entretiens, contacts, documents
+  (PDF ou DOCX, 10 Mo au plus).
+- **Cinq statuts** : À postuler, Postulé, Entretiens, Offre, Close (avec un
+  motif : refus, abandon ou sans réponse).
+- **À relancer** : candidature « Postulé » ou « Entretiens », sans entretien
+  à venir, dont le dernier contact date d'au moins 10 jours.
+- **Échéance** signalée sur les offres « À postuler » dont la date limite est
+  dépassée ou tombe dans les 7 jours.
+
+Les seuils sont dans `src/domain/relance.ts`. Le jour courant est calculé
+à l'heure de La Réunion (`FUSEAU` dans `src/domain/dates.ts`).
 
 ## Démarrage rapide
 
 ```bash
 cp .env.example .env
-# éditer .env si besoin (voir "Avant tout déploiement réel" ci-dessous)
+# éditer .env si besoin (voir "Avant tout déploiement réel")
 
 docker compose up --build -d
 
@@ -18,54 +35,63 @@ docker compose exec app npm run prisma:seed
 ```
 
 L'application est ensuite disponible sur http://localhost:3000, avec un
-compte administrateur créé à partir de `ADMIN_EMAIL` / `ADMIN_PASSWORD`
-(voir `.env`).
+compte créé à partir de `ADMIN_EMAIL` / `ADMIN_PASSWORD` (voir `.env`).
 
-Pour les tests d'intégration, dupliquer également le fichier d'exemple :
+### En développement
+
+Le code est monté dans le conteneur (`.:/app`), mais les dépendances et le
+client Prisma restent dans l'image.
+
+- **Sous Windows**, le serveur de développement ne voit pas les fichiers
+  nouvellement créés : `docker compose restart app`.
+- **Après un changement de dépendances** :
 
 ```bash
-cp .env.test.example .env.test
+docker compose build app
+docker compose up -d --force-recreate -V app
 ```
+
+(`-V` remplace l'ancien volume `node_modules`.)
+
+## Connexion
+
+Par défaut, un formulaire e-mail et mot de passe. Avec `AUTH_MODE=sso`,
+seule la connexion par Authelia (OIDC) est proposée :
+
+| Variable | Rôle |
+| --- | --- |
+| `SSO_ISSUER` | adresse d'Authelia (défaut dans `src/lib/sso.ts`) |
+| `SSO_CLIENT_ID` | identifiant du client, `emploi` par défaut |
+| `SSO_CLIENT_SECRET` | obligatoire |
+| `SSO_ALLOWED_USERS` | utilisateurs autorisés, séparés par des virgules |
 
 ## Avant tout déploiement réel
 
-Le fichier `.env` fourni par défaut (`.env.example`) contient des valeurs
-de développement qui **doivent être changées** avant tout déploiement
-réel (VPS ou autre environnement exposé) :
+Les valeurs de `.env.example` sont des valeurs de développement, **à
+changer** sur tout environnement exposé :
 
-- `ADMIN_EMAIL` / `ADMIN_PASSWORD` — identifiants du compte admin.
-- `NEXTAUTH_SECRET` — secret de signature des sessions NextAuth (générer
-  une valeur aléatoire, par exemple `openssl rand -base64 32`).
-- `MARIADB_ROOT_PASSWORD`, `MARIADB_USER`, `MARIADB_PASSWORD` — les
-  identifiants de la base MariaDB. Le port 3306 du service `db` n'est
-  publié que sur `127.0.0.1` (voir `docker-compose.yml`), mais des
-  identifiants faibles restent un risque si l'accès local à la machine
-  n'est pas fiable.
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` — identifiants du compte.
+- `NEXTAUTH_SECRET` — secret des sessions (par exemple
+  `openssl rand -base64 32`), et `NEXTAUTH_URL` — adresse publique.
+- `MARIADB_ROOT_PASSWORD`, `MARIADB_USER`, `MARIADB_PASSWORD` — et
+  `DATABASE_URL` en conséquence.
 
-## Workflow de migration Prisma
-
-Le fonctionnement normal pour toute évolution du schéma passe par :
+## Migrations Prisma
 
 ```bash
 docker compose exec app npm run prisma:migrate
 ```
 
-(qui exécute `prisma migrate dev`).
-
-**Limitation connue** : l'utilisateur MySQL `candidatures` n'a pas le
-privilège de créer une base de données shadow. `prisma migrate dev`
-échouera donc avec l'erreur **P3014** dès qu'un changement de schéma est
-nécessaire. Si cela se produit, générer la migration sans shadow database
-en diffant le schéma cible contre l'état réel de la base (pas
-`--from-empty`, qui regénérerait tout le schéma depuis zéro et échouerait
-sur des tables déjà existantes) :
+**Limitation connue** : l'utilisateur `candidatures` ne peut pas créer la
+base « shadow », donc `prisma migrate dev` échoue avec l'erreur **P3014**.
+Générer alors la migration en comparant la base réelle au schéma :
 
 ```bash
 TS=$(date -u +%Y%m%d%H%M%S)
 MIGDIR="prisma/migrations/${TS}_<nom>"
 mkdir -p "$MIGDIR"
 
-docker compose exec app npx prisma migrate diff \
+docker compose exec -T app npx prisma migrate diff \
   --from-schema-datasource prisma/schema.prisma \
   --to-schema-datamodel prisma/schema.prisma --script \
   > "$MIGDIR/migration.sql"
@@ -73,58 +99,69 @@ docker compose exec app npx prisma migrate diff \
 docker compose exec app npx prisma migrate deploy
 ```
 
-`migrate deploy` n'a pas besoin de shadow database (contrairement à
-`migrate dev`) — il applique simplement les fichiers `migration.sql`
-présents dans `prisma/migrations/` qui ne sont pas encore enregistrés
-dans `_prisma_migrations`. Si la base a divergé de l'historique des
-migrations (ex. après un `db push` accidentel), utiliser en plus
-`prisma migrate resolve --applied <nom-de-la-migration>` pour marquer la
-migration comme déjà appliquée sans rejouer son SQL — c'est l'approche
-utilisée pour la toute première migration (voir le rapport de la tâche 2
-dans `.superpowers/sdd/2026-08-20-suivi-candidatures-plan/task-2-report.md`,
-non versionné, pour le détail de ce cas particulier).
-
-Après toute évolution du schéma, régénérer le client Prisma :
+Relire le SQL avant de l'appliquer. Après tout changement de schéma :
 
 ```bash
 docker compose exec app npm run prisma:generate
+docker compose restart app
 ```
-
-Ceci est nécessaire car le client généré est intégré à l'image Docker au
-moment du build (`RUN npx prisma generate` dans le `Dockerfile`) et mis en
-cache dans le volume anonyme `/app/node_modules` (voir `docker-compose.yml`) :
-il ne se régénère donc pas automatiquement quand le schéma change en
-développement.
 
 ## Tests
 
 ```bash
-npm run test:unit
-npm run test:integration   # nécessite .env.test, utilise la base candidatures_test
-npm run test               # les deux suites l'une après l'autre
-```
-
-Ou, depuis le conteneur :
-
-```bash
+docker compose exec app npm run typecheck
 docker compose exec app npm run test:unit
 docker compose exec app npm run test:integration
+docker compose exec app npm test            # unitaires puis intégration
 ```
 
-Vérification de la compilation TypeScript et du build de production :
+Les tests d'intégration utilisent la base `candidatures_test`, créée au
+premier démarrage de la base par `docker/init-test-db.sql` :
 
 ```bash
-docker compose exec app npm run typecheck
-docker compose exec app npx next build
+cp .env.test.example .env.test
+docker compose exec app npm run test:db:push   # après chaque changement de schéma
 ```
 
-## État du setup Docker actuel
+Si d'anciennes lignes bloquent `test:db:push`, cette base jetable peut être
+remise à zéro (jamais la base `candidatures`) :
 
-Le setup Docker Compose actuel est **uniquement destiné au développement** :
-le conteneur `app` tourne avec `CMD ["npm", "run", "dev"]` et le code source
-est monté en bind mount (`.:/app`). Une cible de build/déploiement de
-production (Dockerfile multi-stage avec `next build` / `next start`, reverse
-proxy, certificat TLS) est intentionnellement hors scope pour l'instant
-(voir `docs/superpowers/specs/2026-08-20-suivi-candidatures-design.md`,
-section « Hors scope ») et devra être mise en place avant tout déploiement
-réel sur le VPS.
+```bash
+docker compose exec app npx dotenv -e .env.test -o -- prisma db push --force-reset --skip-generate
+```
+
+Pour vérifier le build de production sans toucher au conteneur de
+développement :
+
+```bash
+docker build -f Dockerfile.prod -t suivi-candidatures:verification .
+```
+
+## Production
+
+`docker-compose.prod.yml` construit l'image avec `Dockerfile.prod`. Au
+démarrage, le conteneur applique les migrations (`prisma migrate deploy`)
+puis lance `next start` ; il écoute sur `127.0.0.1:4600`, derrière le proxy
+inverse du serveur. Les documents sont dans le volume `uploads_data`.
+
+**Tout push sur `main` déploie** : le workflow `.github/workflows/deploy.yml`
+ouvre une connexion SSH au serveur, où `deploy.sh` (`git pull`, build,
+`up -d`) doit être lancé par la configuration de la clé, hors de ce dépôt.
+
+### Passage à la refonte : les données sont effacées
+
+La migration `20261204060000_refonte` **supprime les tables de
+candidatures** et les recrée vides (les comptes sont conservés). Avant de la
+déployer, sur le serveur, sauvegarder hors du dépôt :
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T db sh -c \
+  'exec mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction "$MARIADB_DATABASE"' \
+  > ~/sauvegarde-candidatures-$(date +%F).sql
+docker compose -f docker-compose.prod.yml cp app:/app/uploads ~/sauvegarde-uploads-$(date +%F)
+```
+
+Vérifier la sauvegarde en la restaurant dans un MariaDB temporaire. Revenir
+en arrière demande d'annuler la fusion **et** de réimporter cet export (puis
+de retirer la ligne de la migration `refonte` de `_prisma_migrations` si elle
+y est encore).
