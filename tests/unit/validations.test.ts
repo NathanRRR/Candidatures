@@ -1,44 +1,31 @@
 import { describe, it, expect } from "vitest";
-import { applicationInputSchema, contactInputSchema, relanceInputSchema, entretienInputSchema } from "@/lib/validations";
+import { contactSchema, creationSchema, entretienSchema, modificationSchema } from "@/lib/validations";
 
-describe("applicationInputSchema", () => {
-  it("accepts a minimal valid application and defaults statut", () => {
-    const result = applicationInputSchema.parse({
+describe("validations", () => {
+  it("accepte une candidature minimale et applique le statut par défaut", () => {
+    expect(creationSchema.parse({ entreprise: " Acme ", poste: "Dev" })).toEqual({
       entreprise: "Acme",
-      poste: "Développeur",
-      dateCandidature: "2026-08-01",
+      poste: "Dev",
+      statut: "A_POSTULER",
     });
-    expect(result.statut).toBe("A_POSTULER");
-    expect(result.dateCandidature).toBeInstanceOf(Date);
   });
 
-  it("rejects a missing entreprise", () => {
-    expect(() =>
-      applicationInputSchema.parse({ poste: "Développeur", dateCandidature: "2026-08-01" })
-    ).toThrow();
+  it("refuse une entreprise vide", () => {
+    expect(() => creationSchema.parse({ entreprise: "  ", poste: "Dev" })).toThrow("L'entreprise est requise");
   });
-});
 
-describe("contactInputSchema", () => {
-  it("requires applicationId and nom", () => {
-    expect(() => contactInputSchema.parse({ nom: "Jane" })).toThrow();
+  it("ne renvoie que les champs fournis et vide en null", () => {
+    expect(modificationSchema.parse({ notes: "", salaireMin: "" })).toEqual({ notes: null, salaireMin: null });
+    expect(modificationSchema.parse({ salaireMin: "42000" })).toEqual({ salaireMin: 42000 });
   });
-});
 
-describe("relanceInputSchema", () => {
-  it("requires applicationId and date", () => {
-    expect(() => relanceInputSchema.parse({ note: "test" })).toThrow();
+  it("refuse une date mal formée", () => {
+    expect(() => modificationSchema.parse({ dateLimite: "04/12/2026" })).toThrow("La date n'est pas valide.");
   });
-});
 
-describe("entretienInputSchema", () => {
-  it("requires a valid type", () => {
-    expect(() =>
-      entretienInputSchema.parse({
-        applicationId: "11111111-1111-1111-1111-111111111111",
-        date: "2026-08-15",
-        type: "INVALID",
-      })
-    ).toThrow();
+  it("valide un entretien et un contact", () => {
+    expect(() => entretienSchema.parse({ dateHeure: "demain", type: "VISIO" })).toThrow();
+    expect(() => contactSchema.parse({ nom: "Jane", email: "pas-un-email" })).toThrow("email");
+    expect(contactSchema.parse({ nom: "Jane", email: "" }).email).toBeNull();
   });
 });

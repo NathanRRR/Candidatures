@@ -3,69 +3,90 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
-import { applicationInputSchema, type ApplicationInput } from "@/lib/validations";
 import { runAction, type ActionResult } from "@/lib/action-result";
-import type { Application, Statut } from "@prisma/client";
+import {
+  creationSchema,
+  modificationSchema,
+  statutSchema,
+  type CreationInput,
+  type ModificationInput,
+} from "@/lib/validations";
+import { jourDe, versDate, versJour } from "@/domain/dates";
+import { changerStatut, type Motif, type Statut } from "@/domain/statuts";
+import { RegleMetierError } from "@/lib/errors";
 
-export async function createApplication(input: ApplicationInput): Promise<ActionResult<Application>> {
+const rafraichir = () => revalidatePath("/", "layout");
+
+export async function creerCandidature(input: CreationInput): Promise<ActionResult<{ id: string }>> {
   return runAction(async () => {
     await requireSession();
-    const data = applicationInputSchema.parse(input);
-    const application = await prisma.application.create({ data });
-    revalidatePath("/");
-    revalidatePath("/dashboard");
-    return application;
-  });
-}
-
-export async function updateApplicationStatut(
-  id: string,
-  statut: Statut
-): Promise<ActionResult<Application>> {
-  return runAction(async () => {
-    await requireSession();
-    const application = await prisma.application.update({ where: { id }, data: { statut } });
-    revalidatePath("/");
-    revalidatePath("/dashboard");
-    return application;
-  });
-}
-
-export async function updateApplicationDescriptionOffre(
-  id: string,
-  descriptionOffre: string
-): Promise<ActionResult<Application>> {
-  return runAction(async () => {
-    await requireSession();
-    const application = await prisma.application.update({
-      where: { id },
-      data: { descriptionOffre },
+    const { statut, motifCloture, ...champs } = creationSchema.parse(input);
+    const etat = changerStatut({ dateCandidature: null }, statut, motifCloture ?? null, jourDe(new Date()));
+    const { id } = await prisma.application.create({
+      data: {
+        ...champs,
+        statut: etat.statut,
+        motifCloture: etat.motifCloture,
+        dateCandidature: versDate(etat.dateCandidature),
+      },
     });
-    revalidatePath(`/applications/${id}`);
-    return application;
+    rafraichir();
+    return { id };
   });
 }
 
-export async function listApplications() {
-  return prisma.application.findMany({
-    include: { relances: true },
-    orderBy: { updatedAt: "desc" },
+export async function modifierCandidature(id: string, input: ModificationInput): Promise<ActionResult<null>> {
+  return runAction(async () => {
+    await requireSession();
+    const { dateCandidature, dateLimite, ...champs } = modificationSchema.parse(input);
+
+    if (champs.salaireMin !== undefined || champs.salaireMax !== undefined) {
+      const actuelle = await prisma.application.findUniqueOrThrow({ where: { id } });
+      const min = champs.salaireMin === undefined ? actuelle.salaireMin : champs.salaireMin;
+      const max = champs.salaireMax === undefined ? actuelle.salaireMax : champs.salaireMax;
+      if (min !== null && max !== null && min > max) {
+        throw new RegleMetierError("Le salaire minimum dépasse le maximum.");
+      }
+    }
+
+    await prisma.application.update({
+      where: { id },
+      data: { ...champs, dateCandidature: versDate(dateCandidature), dateLimite: versDate(dateLimite) },
+    });
+    rafraichir();
+    return null;
   });
 }
 
-export async function getApplication(id: string) {
-  return prisma.application.findUnique({
-    where: { id },
-    include: { contacts: true, relances: true, entretiens: true, piecesJointes: true },
+export async function changerStatutCandidature(
+  id: string,
+  statut: Statut,
+  motif: Motif | null
+): Promise<ActionResult<null>> {
+  return runAction(async () => {
+    await requireSession();
+    const demande = statutSchema.parse({ statut, motif });
+    const actuelle = await prisma.application.findUniqueOrThrow({ where: { id } });
+    const etat = changerStatut(
+      { dateCandidature: versJour(actuelle.dateCandidature) },
+      demande.statut,
+      demande.motif,
+      jourDe(new Date())
+    );
+    await prisma.application.update({
+      where: { id },
+      data: { ...etat, dateCandidature: versDate(etat.dateCandidature) },
+    });
+    rafraichir();
+    return null;
   });
 }
 
-export async function deleteApplication(id: string): Promise<ActionResult<null>> {
+export async function supprimerCandidature(id: string): Promise<ActionResult<null>> {
   return runAction(async () => {
     await requireSession();
     await prisma.application.delete({ where: { id } });
-    revalidatePath("/");
-    revalidatePath("/dashboard");
+    rafraichir();
     return null;
   });
 }

@@ -17,10 +17,15 @@ model User {
 enum Statut {
   A_POSTULER
   POSTULE
-  ENTRETIEN
+  ENTRETIENS
   OFFRE
-  REFUSE
-  ABANDONNE
+  CLOSE
+}
+
+enum MotifCloture {
+  REFUS
+  ABANDON
+  SANS_REPONSE
 }
 
 enum Teletravail {
@@ -43,52 +48,42 @@ enum TypeEntretien {
   PRESENTIEL
 }
 
-enum TypePieceJointe {
+enum TypeDocument {
   CV
   LETTRE_MOTIVATION
   AUTRE
 }
 
 model Application {
-  id               String       @id @default(uuid())
-  entreprise       String
-  poste            String
-  statut           Statut       @default(A_POSTULER)
-  dateCandidature  DateTime?
-  dateLimite       DateTime?
-  lienOffre        String?
-  descriptionOffre String?      @db.Text
-  salaireMin       Int?
-  salaireMax       Int?
-  teletravail      Teletravail?
-  localisation     String?
-  typeContrat      TypeContrat?
-  notes            String?      @db.Text
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  id              String        @id @default(uuid())
+  entreprise      String
+  poste           String
+  statut          Statut        @default(A_POSTULER)
+  motifCloture    MotifCloture?
+  lienOffre       String?       @db.VarChar(2048)
+  texteOffre      String?       @db.MediumText
+  localisation    String?
+  teletravail     Teletravail?
+  typeContrat     TypeContrat?
+  salaireMin      Int?
+  salaireMax      Int?
+  dateCandidature DateTime?     @db.Date
+  dateLimite      DateTime?     @db.Date
+  notes           String?       @db.Text
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
-  contacts      Contact[]
-  relances      Relance[]
-  entretiens    Entretien[]
-  piecesJointes PieceJointe[]
-}
-
-model Contact {
-  id            String      @id @default(uuid())
-  applicationId String
-  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  nom           String
-  email         String?
-  telephone     String?
-  role          String?
-  createdAt     DateTime    @default(now())
+  relances   Relance[]
+  entretiens Entretien[]
+  contacts   Contact[]
+  documents  Document[]
 }
 
 model Relance {
   id            String      @id @default(uuid())
   applicationId String
   application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  date          DateTime
+  date          DateTime    @db.Date
   note          String?     @db.Text
   createdAt     DateTime    @default(now())
 }
@@ -97,19 +92,30 @@ model Entretien {
   id             String        @id @default(uuid())
   applicationId  String
   application    Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  date           DateTime
+  dateHeure      DateTime
   type           TypeEntretien
-  notes          String?       @db.Text
+  compteRendu    String?       @db.Text
   prochaineEtape String?
   createdAt      DateTime      @default(now())
 }
 
-model PieceJointe {
-  id            String          @id @default(uuid())
+model Contact {
+  id            String      @id @default(uuid())
   applicationId String
-  application   Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  nom           String
+  role          String?
+  email         String?
+  telephone     String?
+  createdAt     DateTime    @default(now())
+}
+
+model Document {
+  id            String       @id @default(uuid())
+  applicationId String
+  application   Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   nomFichier    String
-  type          TypePieceJointe
+  type          TypeDocument
   cheminFichier String
-  dateUpload    DateTime        @default(now())
+  createdAt     DateTime     @default(now())
 }
