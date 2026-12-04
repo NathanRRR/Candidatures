@@ -1,5 +1,6 @@
 import { ZodError } from "zod";
-import { AttachmentValidationError, SessionRequiredError } from "./errors";
+import { Prisma } from "@prisma/client";
+import { AttachmentValidationError, RegleMetierError, SessionRequiredError } from "./errors";
 
 // Discriminated result type returned by mutating Server Actions. Expected,
 // validation-style failures (Zod rejection, AttachmentValidationError, a
@@ -17,8 +18,15 @@ export async function runAction<T>(fn: () => Promise<T>): Promise<ActionResult<T
     if (error instanceof ZodError) {
       return { ok: false, message: error.issues[0]?.message ?? "Données invalides." };
     }
-    if (error instanceof AttachmentValidationError || error instanceof SessionRequiredError) {
+    if (
+      error instanceof AttachmentValidationError ||
+      error instanceof SessionRequiredError ||
+      error instanceof RegleMetierError
+    ) {
       return { ok: false, message: error.message };
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+      return { ok: false, message: "Élément introuvable." };
     }
     throw error;
   }
