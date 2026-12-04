@@ -44,6 +44,18 @@ export function Champ({ libelle, children, className }: { libelle: string; child
   );
 }
 
+export function Section({ titre, action, children }: { titre: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="carte p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-bold tracking-wide text-accent uppercase">{titre}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 /** Transforme une panne (réseau, serveur) en message affichable. */
 export async function sansEchec<T>(action: Promise<ActionResult<T>>): Promise<ActionResult<T>> {
   try {

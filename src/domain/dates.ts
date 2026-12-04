@@ -1,4 +1,5 @@
-export const FUSEAU = "Europe/Paris";
+/** Fuseau dans lequel le serveur détermine « aujourd'hui ». */
+export const FUSEAU = "Indian/Reunion";
 
 /** Jour calendaire, au format AAAA-MM-JJ. */
 export type Jour = string;
@@ -31,10 +32,9 @@ export function formatJour(jour: Jour): string {
   );
 }
 
+/** Dans le fuseau de la machine : à n'appeler que dans le navigateur, comme la saisie. */
 export function formatInstant(iso: string): string {
-  return new Intl.DateTimeFormat("fr-FR", { timeZone: FUSEAU, dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(iso)
-  );
+  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
 }
 
 export function ecartJours(de: Jour, a: Jour): number {
