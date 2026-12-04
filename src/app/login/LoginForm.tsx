@@ -25,19 +25,19 @@ export default function LoginForm() {
     <main className="login-card">
       <h1>Connexion</h1>
       <form onSubmit={handleSubmit}>
-        <div className="form-field">
-          <label>Email</label>
+        <label className="form-field">
+          Email
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </div>
-        <div className="form-field">
-          <label>Mot de passe</label>
+        </label>
+        <label className="form-field">
+          Mot de passe
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
-        </div>
+        </label>
         {erreur && <p className="alert" role="alert">{erreur}</p>}
         <button className="btn" type="submit">Se connecter</button>
       </form>

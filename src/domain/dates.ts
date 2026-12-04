@@ -25,6 +25,18 @@ export function versJour(date: Date | null) {
   return date ? date.toISOString().slice(0, 10) : null;
 }
 
+export function formatJour(jour: Jour): string {
+  return new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(
+    versDate(jour)
+  );
+}
+
+export function formatInstant(iso: string): string {
+  return new Intl.DateTimeFormat("fr-FR", { timeZone: FUSEAU, dateStyle: "medium", timeStyle: "short" }).format(
+    new Date(iso)
+  );
+}
+
 export function ecartJours(de: Jour, a: Jour): number {
   return Math.round((Date.parse(a) - Date.parse(de)) / 86_400_000);
 }
