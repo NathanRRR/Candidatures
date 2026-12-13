@@ -10,4 +10,5 @@ node_modules
 *.log
 /uploads
 next-env.d.ts
+/src/generated
 tsconfig.tsbuildinfo

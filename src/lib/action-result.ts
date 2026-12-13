@@ -1,5 +1,5 @@
 import { ZodError } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { AttachmentValidationError, RegleMetierError, SessionRequiredError } from "./errors";
 
 // Discriminated result type returned by mutating Server Actions. Expected,
