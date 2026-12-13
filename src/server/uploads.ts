@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 export function cheminAbsolu(relatif: string) {
-  return path.join(process.env.UPLOAD_DIR ?? path.join(process.cwd(), "uploads"), relatif);
+  // Runtime data directory, not source: keep Turbopack's file tracing out of it.
+  return path.join(/*turbopackIgnore: true*/ process.env.UPLOAD_DIR ?? path.join(process.cwd(), "uploads"), relatif);
 }
 
 /** Écrit le fichier sous le dossier de la candidature et renvoie son chemin relatif. */
