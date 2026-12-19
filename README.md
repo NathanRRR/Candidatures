@@ -77,6 +77,11 @@ les mêmes validations. Même principe que dans l'app `taches`.
 - Créer un jeton : `openssl rand -hex 32`, son empreinte : `printf %s "$JETON" | sha256sum`, puis
   `docker compose -f docker-compose.prod.yml up -d app` pour la prendre en compte.
 - Côté Claude Code : `claude mcp add --scope user --transport http candidatures https://emploi.rivierenathan.fr/api/mcp --header "Authorization: Bearer $JETON"`.
+- Côté claude.ai (web et mobile) : connecteur personnalisé avec OAuth. Authelia est le serveur
+  d'autorisation (client `claude-candidatures`, jetons d'accès JWT RS256) ; l'app vérifie signature,
+  émetteur, audience et client (`src/server/mcp/oauth.ts`). Variables : `MCP_RESOURCE_URL`,
+  `MCP_OAUTH_ISSUER`, `MCP_OAUTH_CLIENT_ID` (les trois, sinon OAuth désactivé). Claude trouve Authelia
+  via `/.well-known/oauth-protected-resource` (public).
 
 ## Avant tout déploiement réel
 
