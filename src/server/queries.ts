@@ -58,6 +58,18 @@ function signalRelance(a: PourRelance, maintenant: Date) {
 
 export async function listerCandidatures(): Promise<LigneListe[]> {
   await requireSession();
+  return chargerListe();
+}
+
+export async function lireCandidature(id: string): Promise<Fiche | null> {
+  await requireSession();
+  return chargerFiche(id);
+}
+
+// Lectures sans contrôle d'accès : pour les deux fonctions ci-dessus et le serveur MCP
+// (src/app/api/mcp, protégé par son jeton) uniquement.
+
+export async function chargerListe(): Promise<LigneListe[]> {
   const maintenant = new Date();
   const candidatures = await prisma.application.findMany({
     include: { relances: { select: { date: true } }, entretiens: { select: { dateHeure: true } } },
@@ -79,8 +91,7 @@ export async function listerCandidatures(): Promise<LigneListe[]> {
   }));
 }
 
-export async function lireCandidature(id: string): Promise<Fiche | null> {
-  await requireSession();
+export async function chargerFiche(id: string): Promise<Fiche | null> {
   const a = await prisma.application.findUnique({
     where: { id },
     include: {

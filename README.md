@@ -65,6 +65,19 @@ seule la connexion par Authelia (OIDC) est proposée :
 | `SSO_CLIENT_SECRET` | obligatoire |
 | `SSO_ALLOWED_USERS` | utilisateurs autorisés, séparés par des virgules |
 
+## Accès pour Claude (serveur MCP)
+
+`POST /api/mcp` est un serveur MCP (transport HTTP, sans état) : Claude y lit et modifie les
+candidatures (lister, voir, créer, modifier, changer le statut, ajouter relance, entretien ou contact ;
+pas de suppression). Il appelle les mêmes opérations que l'interface (`src/server/operations.ts`), donc
+les mêmes validations. Même principe que dans l'app `taches`.
+
+- Accès par jeton porteur, hors NextAuth (la route est exclue de `src/proxy.ts`). Le `.env` ne contient
+  que l'empreinte du jeton, `MCP_TOKEN_SHA256` ; vide = serveur désactivé (503).
+- Créer un jeton : `openssl rand -hex 32`, son empreinte : `printf %s "$JETON" | sha256sum`, puis
+  `docker compose -f docker-compose.prod.yml up -d app` pour la prendre en compte.
+- Côté Claude Code : `claude mcp add --scope user --transport http candidatures https://emploi.rivierenathan.fr/api/mcp --header "Authorization: Bearer $JETON"`.
+
 ## Avant tout déploiement réel
 
 Les valeurs de `.env.example` sont des valeurs de développement, **à
